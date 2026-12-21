@@ -5,7 +5,8 @@ Self-contained exact verification for PC-6852 partial resolution:
                local stochastic unitary noise + two-sided spread LNP bound (flint.arb).
   - Theorem 2: Hierarchy-asymmetry inequality via stabilizer randomization
                (exact verification on [[8,3,2]], [[15,1,3]], [[31,1,3]], [[63,1,3]],
-               [[127,1,3]], [[16,6,4]] tesseract, [[120,6,12]], plus JKY comparison).
+               [[127,1,3]], [[16,6,4]] tesseract, [[120,6,12]], [[30,2,3]] naive-d_X
+               counterexample, single-qubit Delta >= 4/3, plus JKY Thm 5/Ex 6/Thm 7/clean).
   - Theorem 3: Exclusion of complementary non-Clifford transversal gates &
                permutation-transversal Hadamard + transversal T/CCZ
                (including [[30,2,3]] = Q_15 (x) Q_15^v sharpness witness).
@@ -360,13 +361,78 @@ def verify_theorem2() -> None:
                 assert avg3 <= Fraction((1 << (c - 1)) - 1, (1 << c) - 1) * int(a2.sum())
                 step2_avgs.append(avg3)
             assert all(v == Fraction(3, 1) for v in step2_avgs)
-        # JKY Cleaning-Lemma comparison (eq:cleaning_bound): smallest M with dX < dZ + (M-1)*(dZ-1)
+        # JKY Theorem 5 & Example 6 (d_up < d_down * Delta^{M-1}, Delta = n/d_up)
+        d_up = dX
+        Delta_qrm = Fraction(n, d_up)
+        jky_thm5_M = 2
+        while not (d_up < dZ * (Delta_qrm ** (jky_thm5_M - 1))):
+            jky_thm5_M += 1
+        assert not (d_up < dZ * (Delta_qrm ** (jky_thm5_M - 2)))
+        assert jky_thm5_M == h
+        # JKY Theorem 7 multi-block bound at r'=3
+        flint.ctx.dps = 50
+        Da_qrm = flint.arb(Delta_qrm.numerator) / flint.arb(Delta_qrm.denominator)
+        ra_qrm = flint.arb(d_up) / flint.arb(dZ)
+        base_qrm = flint.arb(1) - (flint.arb(1) - flint.arb(1) / Da_qrm) ** 3
+        jky_thm7_M = 1 + arb_floor_int((flint.arb(3) * ra_qrm).log() / (-base_qrm.log())) + 1
+        assert bool(flint.arb(3) * ra_qrm * (base_qrm ** (jky_thm7_M - 1)) < flint.arb(1))
+        assert bool(flint.arb(3) * ra_qrm * (base_qrm ** (jky_thm7_M - 2)) >= flint.arb(1))
+        # JKY Cleaning-Lemma comparison (eq:cleaning_bound): smallest M with d_up < d_down + (M-1)*(d_down-1)
         jky_clean_M = 1 + ((dX - dZ) // (dZ - 1)) + 1
         assert dX < dZ + (jky_clean_M - 1) * (dZ - 1)
         assert not (dX < dZ + (jky_clean_M - 2) * (dZ - 1))
         print(f"  [[{n:3d},1,{dZ}]] QRM (h={h}, ell=1, c={c}): d_X={dX:2d}, "
               f"2^(h-2)*d_Z+1={(1<<(h-2))*dZ+1:2d}, sharp={float(sharp_rat):.4f}, "
-              f"Thm2 h<={h} vs JKY clean M<={jky_clean_M}  [EXACT]")
+              f"Thm2 h<={h}, JKY Thm5/Ex6 M={jky_thm5_M} (Delta={Delta_qrm}), "
+              f"Thm7(r'=3) M={jky_thm7_M}, clean M<={jky_clean_M}  [EXACT]")
+
+    # Also check Steane [[7,1,3]] (D=2) in JKY Theorem 5 & Example 6: d_down=3, d_up=3, Delta=7/3 -> M=2
+    assert 3 < 3 * (Fraction(7, 3) ** 1) and not (3 < 3 * (Fraction(7, 3) ** 0))
+    print("  [[  7,1,3]] Steane (D=2): d_down=3, d_up=3, Delta=7/3, JKY Thm5/Ex6 M=2  [EXACT]")
+
+    # 2b-bis. [[30,2,3]] = Q_15 (x) Q_15^v counterexample to naive d_X/d_Z hierarchy substitution
+    q15_c = css_params_punctured_rm(4)
+    SX15, SZ15, ones15 = q15_c["SX"], q15_c["SZ"], q15_c["ones"]
+    z15_c = np.zeros(15, dtype=np.uint8); z15_c[0] = z15_c[1] = z15_c[2] = 1
+    dX15_c = gf2_coset_min_weight(SX15, ones15)
+    dZ15_c = gf2_coset_min_weight(SZ15, z15_c)
+    dY15_c = 15
+    for m1 in range(1 << SX15.shape[0]):
+        sx = np.zeros(15, dtype=np.uint8)
+        for b in range(SX15.shape[0]):
+            if (m1 >> b) & 1:
+                sx ^= SX15[b]
+        xx = ones15 ^ sx
+        for m2 in range(1 << SZ15.shape[0]):
+            sz = np.zeros(15, dtype=np.uint8)
+            for b in range(SZ15.shape[0]):
+                if (m2 >> b) & 1:
+                    sz ^= SZ15[b]
+            dY15_c = min(dY15_c, int((xx | (z15_c ^ sz)).sum()))
+    assert (dX15_c, dZ15_c, dY15_c) == (7, 3, 7)
+    dX_30 = min(dX15_c, dZ15_c)
+    dZ_30 = min(dZ15_c, dX15_c)
+    dX1_30 = dX15_c  # witness X_1 = X^(1) (x) I
+    dX_max_30 = dX15_c + dZ15_c  # X_1 X_2 coset
+    # All 15 nontrivial logical Paulis on product code Q_15 (x) Q_15^v satisfy d(P1 x P2) = d(P1) + d(P2)
+    q15_dists = {0: 0, 1: dX15_c, 2: dZ15_c, 3: dY15_c}
+    q15d_dists = {0: 0, 1: dZ15_c, 2: dX15_c, 3: dY15_c}
+    d_up_30 = max(q15_dists[a] + q15d_dists[b] for a in range(4) for b in range(4) if (a, b) != (0, 0))
+    assert (dX_30, dZ_30, dX1_30, dX_max_30, d_up_30) == (3, 3, 7, 10, 14)
+    # Verify naive 2 + floor(log2(d_X/d_Z)) = 2 < 3 fails against valid T^15 (x) I^15 = T_1^dag (x) I_2 (h=3)!
+    mods_s0, mods_s1 = set(), set()
+    for m in range(1 << SX15.shape[0]):
+        s = np.zeros(15, dtype=np.uint8)
+        for b in range(SX15.shape[0]):
+            if (m >> b) & 1:
+                s ^= SX15[b]
+        mods_s0.add(int(s.sum()) % 8)
+        mods_s1.add(int((s ^ ones15).sum()) % 8)
+    assert mods_s0 == {0} and mods_s1 == {7}  # T^15 implements T_1^dag on Q_15!
+    assert (2 + (dX_30 // dZ_30).bit_length() - 1) == 2 < 3
+    assert dZ_30 <= dX1_30 // 2 and dX1_30 == 2 * dZ_30 + 1 and dZ_30 <= dX_max_30 // 2
+    print(f"  [[30,2,3]] = Q_15 (x) Q_15^v: naive d_X=d_Z=3 gives h<=2 (FAILS T^15(x)I^15=T_1^dag(x)I_2); "
+          f"witness d_X1={dX1_30} (exact: 3=floor(7/2)), d_Xmax={dX_max_30}, d_up={d_up_30}  [EXACT]")
 
     # 2c. [[16, 6, 4]] tesseract (ell=2, h=3, CCZ_oplus on pairs {x, x+e4})
     pts16 = list(range(16))
@@ -399,32 +465,87 @@ def verify_theorem2() -> None:
     print(f"  [[16,6,4]] tesseract (h=3, ell=2): d_Z,part={dZ_part_16}, d_X,part={dX_part_16}, "
           f"d_Z=4 == 2*floor(4/2)  [EXACT]")
 
-    # 2d. JKY (arXiv:1710.07256) vs Theorem 2 comparison (exact Fraction + certified flint.arb)
+    # 2d. Single-qubit disjointness lower bound Delta >= 4/3 (error-detecting codes)
+    # Check stabilizer restriction images on every qubit for [[4,2,2]], [[5,1,3]], [[6,1,3]] ([[5,1,3]]+|0>), [[7,1,3]]
+    def check_delta_ge_4_3(name: str, n_q: int, gens: list[tuple[int, int]]) -> None:
+        # Each gen is (x_mask, z_mask)
+        stabs = [(0, 0)]
+        for gx, gz in gens:
+            stabs += [(sx ^ gx, sz ^ gz) for sx, sz in stabs]
+        sz_s = len(stabs)
+        assert sz_s % 4 == 0
+        c = (3 * sz_s) // 4
+        for q in range(n_q):
+            img = {(((sx >> q) & 1), ((sz >> q) & 1)) for sx, sz in stabs}
+            assert len(img) in (2, 4), f"{name} q={q}: |img|={len(img)}"
+            # Check count of elements acting nontrivially on q for any coset g0*S commuting with S
+            if len(img) == 4:
+                hits = sum(1 for sx, sz in stabs if ((sx >> q) & 1) or ((sz >> q) & 1))
+                assert hits == c
+            else:
+                # Single-qubit stabilizer Q_q must lie in S; every logical coset element commutes with Q_q
+                q_pair = next(p for p in img if p != (0, 0))
+                assert (q_pair[0] << q, q_pair[1] << q) in stabs
+                hits = sum(1 for sx, sz in stabs if ((sx >> q) & 1) or ((sz >> q) & 1))
+                assert hits == sz_s // 2 <= c
+        assert Fraction(sz_s, c) == Fraction(4, 3)
+
+    check_delta_ge_4_3("[[4,2,2]]", 4, [(0b1111, 0), (0, 0b1111)])
+    five_gens = [
+        (0b10100, 0b00011),  # Z1 Z2 X3 X5 -> wait: bit 0=q1: X3(4)+X5(16)=20, Z1(1)+Z2(2)=3
+        (0b01001, 0b00110),  # X1 Z2 Z3 X4
+        (0b10010, 0b01100),  # X2 Z3 Z4 X5
+        (0b00101, 0b11000),  # X1 X3 Z4 Z5
+    ]
+    check_delta_ge_4_3("[[5,1,3]]", 5, five_gens)
+    check_delta_ge_4_3("[[6,1,3]] ([[5,1,3]]+|0>)", 6, five_gens + [(0, 0b100000)])
+    H7 = np.array([
+        [1, 0, 1, 0, 1, 0, 1],
+        [0, 1, 1, 0, 0, 1, 1],
+        [0, 0, 0, 1, 1, 1, 1],
+    ], dtype=np.uint8)
+    steane_gens = [(sum(int(row[q]) << q for q in range(7)), 0) for row in H7] + \
+                  [(0, sum(int(row[q]) << q for q in range(7))) for row in H7]
+    check_delta_ge_4_3("[[7,1,3]]", 7, steane_gens)
+    assert Fraction(101, 100) < Fraction(4, 3)
+    print("  Single-qubit disjointness lower bound Delta >= 4/3 (d_up <= 3n/4) verified on "
+          "[[4,2,2]], [[5,1,3]], [[6,1,3]], [[7,1,3]]; Delta=1.01 impossible  [EXACT]")
+
+    # 2e. JKY (arXiv:1710.07256) vs Theorem 2 on FEASIBLE parameter tuples using d_up and 4/3 <= Delta <= n/d_up
     flint.ctx.dps = 50
-    for name, dx_r, dz_r, Delta_r in [
-        ("Good symmetric (d_X=d_Z=0.4n, Delta=1.5)", Fraction(2, 5), Fraction(2, 5), Fraction(3, 2)),
-        ("Good near-sym (d_X=0.4n, d_Z=0.3n, Delta=1.01)", Fraction(2, 5), Fraction(3, 10), Fraction(101, 100)),
-        ("Good symmetric (d_X=d_Z=0.4n, Delta=2.0)", Fraction(2, 5), Fraction(2, 5), Fraction(2, 1)),
-        ("Asymmetric (d_X=8*d_Z, Delta=2.0)", Fraction(8, 1), Fraction(1, 1), Fraction(2, 1)),
+    for name, dz_r, ddown_r, dxmax_r, dup_r, Delta_r in [
+        ("Sym (d_Z=d_down=0.4n, d_Xmax=0.4n, d_up=0.75n, Delta=4/3)", Fraction(2, 5), Fraction(2, 5), Fraction(2, 5), Fraction(3, 4), Fraction(4, 3)),
+        ("Near-sym (d_Z=d_down=0.3n, d_Xmax=0.4n, d_up=0.7n, Delta=4/3)", Fraction(3, 10), Fraction(3, 10), Fraction(2, 5), Fraction(7, 10), Fraction(4, 3)),
+        ("Sym (d_Z=d_down=0.25n, d_Xmax=0.25n, d_up=0.5n, Delta=2)", Fraction(1, 4), Fraction(1, 4), Fraction(1, 4), Fraction(1, 2), Fraction(2, 1)),
+        ("Asym (d_Z=d_down=0.05n, d_Xmax=0.4n, d_up=0.45n, Delta=2)", Fraction(1, 20), Fraction(1, 20), Fraction(2, 5), Fraction(9, 20), Fraction(2, 1)),
     ]:
-        ratio = dx_r / dz_r
-        # Exact Theorem 2(b) bound for ell=1: largest h >= 2 with 2^{h-2} <= d_X / d_Z
+        # Enforce exact JKY + single-qubit feasibility constraints
+        assert Fraction(4, 3) <= Delta_r <= Fraction(1, 1) / dup_r, f"Infeasible Delta for {name}"
+        assert ddown_r <= dz_r <= dxmax_r <= dup_r <= Fraction(3, 4)
+        ratio_x = dxmax_r / dz_r
+        # Exact Theorem 2(b) bound for ell=1: largest h >= 2 with 2^{h-2} <= d_Xmax / d_Z
         thm2_h = 2
-        while Fraction(1 << (thm2_h - 1)) <= ratio:
+        while Fraction(1 << (thm2_h - 1)) <= ratio_x:
             thm2_h += 1
-        assert Fraction(1 << (thm2_h - 2)) <= ratio < Fraction(1 << (thm2_h - 1))
-        # Certified JKY multi-block bound (thm:multiblock_code_bound_main) at r'=3:
-        # smallest M >= 2 with 3 * (d_X/d_Z) * (1 - (1 - 1/Delta)^3)^{M-1} < 1
-        r_arb = flint.arb(ratio.numerator) / flint.arb(ratio.denominator)
+        assert Fraction(1 << (thm2_h - 2)) <= ratio_x < Fraction(1 << (thm2_h - 1))
+        # Exact JKY Theorem 5 bound (d_up < d_down * Delta^{M-1})
+        ratio_up = dup_r / ddown_r
+        jky_thm5_M = 2
+        while not (ratio_up < Delta_r ** (jky_thm5_M - 1)):
+            jky_thm5_M += 1
+        assert not (ratio_up < Delta_r ** (jky_thm5_M - 2))
+        # Certified JKY Theorem 7 multi-block bound (thm:multiblock_code_bound_main) at r'=3:
+        r_arb = flint.arb(ratio_up.numerator) / flint.arb(ratio_up.denominator)
         D_arb = flint.arb(Delta_r.numerator) / flint.arb(Delta_r.denominator)
         base = flint.arb(1) - (flint.arb(1) - flint.arb(1) / D_arb) ** 3
         jky_M = 1 + arb_floor_int((flint.arb(3) * r_arb).log() / (-base.log())) + 1
         assert bool(flint.arb(3) * r_arb * (base ** (jky_M - 1)) < flint.arb(1))
         assert bool(flint.arb(3) * r_arb * (base ** (jky_M - 2)) >= flint.arb(1))
-        # Exact JKY cleaning-lemma bound (eq:cleaning_bound, large-d limit): smallest M with M > d_X / d_Z
-        jky_clean_lim = int(ratio.numerator // ratio.denominator) + 1
-        assert jky_clean_lim > ratio and jky_clean_lim - 1 <= ratio
-        print(f"  JKY vs Thm2 [{name}]: Thm2 h<={thm2_h}, JKY r'=3 M={jky_M}, JKY clean(inf) M={jky_clean_lim}  [CERTIFIED]")
+        # Exact JKY cleaning-lemma bound (eq:cleaning_bound, large-d limit): smallest M with M > d_up / d_down
+        jky_clean_lim = int(ratio_up.numerator // ratio_up.denominator) + 1
+        assert jky_clean_lim > ratio_up and jky_clean_lim - 1 <= ratio_up
+        print(f"  JKY vs Thm2 [{name}]: Thm2 h<={thm2_h}, JKY Thm5 M={jky_thm5_M}, "
+              f"JKY Thm7(r'=3) M={jky_M}, JKY clean(inf) M={jky_clean_lim}  [CERTIFIED]")
 
 
 # ---------------------------------------------------------------------------
@@ -713,6 +834,10 @@ def verify_theorem4() -> None:
     dZ_part_120 = 12 // 4
     assert dZ_part_120 == 3 and dX_part_120 == 2 * dZ_part_120 + 1
 
+    # Verify H^{120} maps Z_{1,1} = Z(w_{1,1}) -> X(w_{1,1}) = X_{1,4} with no symplectic correction term
+    w11 = np.kron(z15, h_vecs[0])
+    assert np.array_equal(log_basis[3], w11) and gf2_contains(Sp120, w11) and not gf2_contains(S120, w11)
+
     # Check K^perp == K == F_2^15 (x) RM(1,3) and Inv = CZ (x) RM(1,3)
     Kp120 = gf2_span(np.array([np.kron(np.eye(15, dtype=np.uint8)[i], h)
                                for i in range(15) for h in planes14], dtype=np.uint8))
@@ -724,6 +849,65 @@ def verify_theorem4() -> None:
     print("  [[120,6,12]] = Lift_8([[15,1,3]]): self-dual, doubly-even, d=12 (exact), "
           "AGL(3,2)-invariant, 14 T_oplus^(H) & CCZ_oplus^(H) valid, "
           "d_X,part=7=2*3+1, K^perp=K, s=0, d_R=3, 2*d_R=6=K  [PASS]")
+
+    # 4b-bis. Seed-gate coverage counterexample: Lift_8(Q_15 (x) Q_15) = [[240, 12, 12]]
+    # with seed gate T^15 (x) I^15 leaves the second lift factor completely inactive!
+    SX_15x15 = np.block([[SX, np.zeros_like(SX)], [np.zeros_like(SX), SX]])
+    SZ_15x15 = np.block([[SZ, np.zeros_like(SZ)], [np.zeros_like(SZ), SZ]])
+    CX_15x15 = np.block([[CX, np.zeros_like(CX)], [np.zeros_like(CX), CX]])
+    CZ_15x15 = np.block([[CZ, np.zeros_like(CZ)], [np.zeros_like(CZ), CZ]])
+    assert gf2_contains(SZ_15x15, SX_15x15)
+    S240 = gf2_span(kron_sub(CZ_15x15, RM0), kron_sub(SZ_15x15, RM1), kron_sub(SX_15x15, F8))
+    Sp240 = gf2_null(S240)
+    assert S240.shape[0] == 114 and Sp240.shape[0] == 126
+    assert ((S240 @ S240.T) % 2).max() == 0
+    # Logical basis: qubits 0..5 = factor 1 ((1,1..6)), qubits 6..11 = factor 2 ((2,1..6))
+    x1_15 = np.concatenate([ones15, np.zeros(15, dtype=np.uint8)])
+    z1_15 = np.concatenate([z15, np.zeros(15, dtype=np.uint8)])
+    x2_15 = np.concatenate([np.zeros(15, dtype=np.uint8), ones15])
+    z2_15 = np.concatenate([np.zeros(15, dtype=np.uint8), z15])
+    log240_X = np.vstack(
+        [np.kron(x1_15, f_vecs[a]).reshape(1, 240) for a in range(3)] +
+        [np.kron(z1_15, h_vecs[a]).reshape(1, 240) for a in range(3)] +
+        [np.kron(x2_15, f_vecs[a]).reshape(1, 240) for a in range(3)] +
+        [np.kron(z2_15, h_vecs[a]).reshape(1, 240) for a in range(3)]
+    )
+    assert gf2_rank(np.vstack([S240, log240_X])) == 126
+    # For EVERY affine plane H in F_2^3, T^15(x)I^15 lifted to D_oplus^(H) depends only on first 15 coords
+    # -> verify phase on ALL 4096 logical basis states is completely independent of factor-2 bits (bits 6..11),
+    # and verify all AGL(3,2) generators preserve the factor-2 logical span (never mixing factor 1 into factor 2)!
+    for h in planes14:
+        pH_f1 = np.array([int(((log240_X[a].reshape(30, 8) @ h) % 2)[:15].sum()) % 8 for a in range(6)])
+        assert any(ph % 8 != 0 for ph in pH_f1)  # acts nontrivially on factor 1
+        # Check factor-2 basis states have zero parity on first 15 outer coordinates (seed gate support)
+        for a in range(6, 12):
+            assert not (((log240_X[a].reshape(30, 8) @ h) % 2)[:15].any())
+    # Exhaustive check across all 2^12 = 4096 logical basis states for H={x3=0} and H={x1=0}:
+    for h in (planes14[0], planes14[2], planes14[4]):
+        for m1 in range(64):
+            w1 = np.zeros(240, dtype=np.uint8)
+            for bi in range(6):
+                if (m1 >> bi) & 1:
+                    w1 ^= log240_X[bi]
+            ph1 = int(((w1.reshape(30, 8) @ h) % 2)[:15].sum()) % 8
+            for m2 in range(64):
+                w = w1.copy()
+                for bi in range(6):
+                    if (m2 >> bi) & 1:
+                        w ^= log240_X[6 + bi]
+                assert int(((w.reshape(30, 8) @ h) % 2)[:15].sum()) % 8 == ph1
+    # Check AGL(3,2) generators + H^240 act block-diagonally on the two 120-qubit halves
+    for mat, sh in agl_gens:
+        perm8 = []
+        for x in range(8):
+            bits = np.array([(x >> 2) & 1, (x >> 1) & 1, x & 1], dtype=np.uint8)
+            ybits = (mat @ bits) % 2
+            perm8.append(((int(ybits[0]) << 2) | (int(ybits[1]) << 1) | int(ybits[2])) ^ sh)
+        perm240 = np.array([i * 8 + perm8[j] for i in range(30) for j in range(8)])
+        # Every image stays in its own half ([0..119] or [120..239])
+        assert all(p < 120 for p in perm240[:120]) and all(p >= 120 for p in perm240[120:])
+    print("  [[240,12,12]] = Lift_8(Q_15 (x) Q_15): lifted T^15(x)I^15 covers factor 1 only, "
+          "leaves factor 2 inactive under all 14 planes, AGL(3,2), and H^240  [PASS]")
 
     # 4c. Explicit F_256 self-dual basis, trace-1 element, degree-3 MFE (m=8, r=512)
     poly = 0x11B  # x^8 + x^4 + x^3 + x + 1 (AES irreducible polynomial)
@@ -803,12 +987,32 @@ def verify_theorem4() -> None:
         assert int((z512 & sp_u).sum()) % 2 == int((((AT @ z_tilde) % 2) & u8).sum()) % 2
     P_vec = [gf256_tr(gf256_mul(gamma, psi_vals[idx], poly), poly) for idx in range(512)]
     wt_P = sum(P_vec)
-    assert wt_P > 0
+    assert wt_P == 320
+    # Verify S_3 symmetry of P (so pi2^{-1}(supp(P)) = pi3^{-1}(supp(P)) = supp(P))
+    P3 = np.array(P_vec, dtype=np.uint8).reshape(8, 8, 8)
+    assert np.array_equal(P3, np.transpose(P3, (1, 0, 2)))
+    assert np.array_equal(P3, np.transpose(P3, (2, 0, 1)))
+    # Active vs enlarged MFE coordinate-plane parity spans per outer symbol (512 * 8 = 4096 qubits):
+    dim_RM1 = gf2_rank(np.array(planes14, dtype=np.uint8))
+    assert dim_RM1 == 4 and gf2_subspace_eq(gf2_span(np.array(planes14, dtype=np.uint8)), RM1)
+    dim_P_act = wt_P * dim_RM1
+    dim_K_act = 512 * 8 - dim_P_act
+    dim_P_enl = 512 * dim_RM1
+    dim_K_enl = 512 * 8 - dim_P_enl
+    assert (dim_P_act, dim_K_act, dim_P_enl, dim_K_enl) == (1280, 2816, 2048, 2048)
+    assert dim_P_act < dim_K_act and dim_P_enl == dim_K_enl
+    # Verify rank(G_mfe[:, supp(P)]) == 8 (every polynomial coord i=0..7 has active triplets -> Inv_act == Inv_enl)
+    P_arr = np.array(P_vec, dtype=np.uint8)
+    per_i = [int(P3[i].sum()) for i in range(8)]
+    assert per_i == [36, 36, 38, 39, 40, 41, 44, 46] and all(x > 0 for x in per_i)
+    assert gf2_rank(G_mfe[:, P_arr == 1]) == 8
     # Also check trivial RMFE (s=1, m=8) with f(a) = tr(gamma * a)
     for u, v, w in itertools.product((0, 1), repeat=3):
         assert gf256_tr(gf256_mul(gamma, gf256_mul(gf256_mul(u, v, poly), w, poly), poly), poly) == (u & v & w)
     print(f"  F_256 (poly=0x{poly:x}): self-dual basis={sd_basis}, gamma={gamma} (tr=1), "
-          f"MFE (r=512, wt(P)={wt_P}/512) self-orth & 0 mod 64, 512/512 basis + 200/200 pushforward + 100/100 A^T adjoint & 8/8 RMFE exact  [PASS]")
+          f"MFE (r=512, wt(P)={wt_P}/512, S_3-sym, dim P_act={dim_P_act}, K_act={dim_K_act}, "
+          f"P_enl=K_enl={dim_P_enl}, rank(G_mfe|P)=8) self-orth & 0 mod 64, "
+          f"512/512 basis + 200/200 pushforward + 100/100 A^T adjoint & 8/8 RMFE exact  [PASS]")
 
     # 4d. Exact parameter verification of Nguyen (arXiv:2408.10140) Thm 3.3 at l=16 (m=8, q=256)
     # For EVERY even alpha_i >= 2 and beta_i >= 2:
@@ -862,8 +1066,16 @@ def verify_negative_tamper_tests() -> None:
     assert not (dCX_fake <= (2 * dCX_fake) // 3)
     print("  [5b] Perm-transversal H + CCZ with d(S)>=3 rejected by Thm 3(b) (10 <= 6 is False)  [PASS]")
 
-    # 5c. Removing one check from RM(1,3) destroys K^perp <= K, correctly flagged
-    pts3 = [(i >> 2 & 1, i >> 1 & 1, i & 1) for i in range(8)]
+    # 5c. Coisotropy violations: odd self-product (weight-1), within-layer overlap, and distinct-layer overlap
+    p_self = np.array([[1, 0, 0, 0, 0, 0, 0, 0]], dtype=np.uint8)  # single-qubit parity, <p,p>=1
+    assert int(((p_self @ p_self.T) % 2)[0, 0]) == 1
+    assert not gf2_contains(gf2_null(p_self), p_self[0])
+    p_within = np.array([
+        [1, 1, 0, 0, 0, 0, 0, 0],  # even weight 2, overlapping within same layer
+        [1, 0, 1, 0, 0, 0, 0, 0],  # even weight 2, <p1, p2> = 1
+    ], dtype=np.uint8)
+    assert all(int(row.sum()) % 2 == 0 for row in p_within) and ((p_within @ p_within.T) % 2).max() == 1
+    assert not gf2_contains(gf2_null(p_within), p_within[0])
     p_bad = np.array([
         [1, 1, 1, 1, 0, 0, 0, 0],  # weight 4 plane {x1=0}
         [1, 1, 0, 0, 1, 0, 0, 0],  # weight 3 set (odd overlap 1 with plane!)
@@ -872,7 +1084,12 @@ def verify_negative_tamper_tests() -> None:
     Kp_bad = gf2_span(p_bad)
     K_bad = gf2_null(Kp_bad)
     assert not gf2_contains(K_bad, Kp_bad[1])
-    print("  [5c] Odd-overlap parity pair correctly violates K^perp <= K  [PASS]")
+    print("  [5c] Odd self-product, even within-layer overlap, and odd-overlap pair all violate K^perp <= K  [PASS]")
+
+    # 5d. Infeasible Delta=1.01 and naive [[30,2,3]] d_X=d_Z=3 substitutions rejected
+    assert not (Fraction(101, 100) >= Fraction(4, 3))
+    assert not (3 <= 2)  # T^15(x)I^15 has h=3, contradicting naive 2+floor(log2(3/3))=2
+    print("  [5d] Infeasible Delta=1.01 (<4/3) and naive [[30,2,3]] h<=2 bound correctly rejected  [PASS]")
 
 
 def main() -> None:

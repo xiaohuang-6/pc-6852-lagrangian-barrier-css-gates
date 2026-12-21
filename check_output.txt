@@ -6,15 +6,18 @@
 === [2] Theorem 2: Hierarchy-Asymmetry Bound & Exact Tightness ===
   Lemma 2.1 CS commutator identity: exact with dagger, fails without (err > 1)  [PASS]
   [[8,3,2]] cube (h=3, ell=1, t=0): d_X=4, d_Z=2, E[|x2*(x3+s)|]=2, floor(d_X/2)=2  [EXACT]
-  [[ 15,1,3]] QRM (h=3, ell=1, c=3): d_X= 7, 2^(h-2)*d_Z+1= 7, sharp=3.0000, Thm2 h<=3 vs JKY clean M<=4  [EXACT]
-  [[ 31,1,3]] QRM (h=4, ell=1, c=4): d_X=15, 2^(h-2)*d_Z+1=13, sharp=3.2667, Thm2 h<=4 vs JKY clean M<=8  [EXACT]
-  [[ 63,1,3]] QRM (h=5, ell=1, c=5): d_X=31, 2^(h-2)*d_Z+1=25, sharp=3.5120, Thm2 h<=5 vs JKY clean M<=16  [EXACT]
-  [[127,1,3]] QRM (h=6, ell=1, c=6): d_X=63, 2^(h-2)*d_Z+1=49, sharp=3.6934, Thm2 h<=6 vs JKY clean M<=32  [EXACT]
+  [[ 15,1,3]] QRM (h=3, ell=1, c=3): d_X= 7, 2^(h-2)*d_Z+1= 7, sharp=3.0000, Thm2 h<=3, JKY Thm5/Ex6 M=3 (Delta=15/7), Thm7(r'=3) M=13, clean M<=4  [EXACT]
+  [[ 31,1,3]] QRM (h=4, ell=1, c=4): d_X=15, 2^(h-2)*d_Z+1=13, sharp=3.2667, Thm2 h<=4, JKY Thm5/Ex6 M=4 (Delta=31/15), Thm7(r'=3) M=20, clean M<=8  [EXACT]
+  [[ 63,1,3]] QRM (h=5, ell=1, c=5): d_X=31, 2^(h-2)*d_Z+1=25, sharp=3.5120, Thm2 h<=5, JKY Thm5/Ex6 M=5 (Delta=63/31), Thm7(r'=3) M=26, clean M<=16  [EXACT]
+  [[127,1,3]] QRM (h=6, ell=1, c=6): d_X=63, 2^(h-2)*d_Z+1=49, sharp=3.6934, Thm2 h<=6, JKY Thm5/Ex6 M=6 (Delta=127/63), Thm7(r'=3) M=32, clean M<=32  [EXACT]
+  [[  7,1,3]] Steane (D=2): d_down=3, d_up=3, Delta=7/3, JKY Thm5/Ex6 M=2  [EXACT]
+  [[30,2,3]] = Q_15 (x) Q_15^v: naive d_X=d_Z=3 gives h<=2 (FAILS T^15(x)I^15=T_1^dag(x)I_2); witness d_X1=7 (exact: 3=floor(7/2)), d_Xmax=10, d_up=14  [EXACT]
   [[16,6,4]] tesseract (h=3, ell=2): d_Z,part=2, d_X,part=4, d_Z=4 == 2*floor(4/2)  [EXACT]
-  JKY vs Thm2 [Good symmetric (d_X=d_Z=0.4n, Delta=1.5)]: Thm2 h<=2, JKY r'=3 M=31, JKY clean(inf) M=2  [CERTIFIED]
-  JKY vs Thm2 [Good near-sym (d_X=0.4n, d_Z=0.3n, Delta=1.01)]: Thm2 h<=2, JKY r'=3 M=1428301, JKY clean(inf) M=2  [CERTIFIED]
-  JKY vs Thm2 [Good symmetric (d_X=d_Z=0.4n, Delta=2.0)]: Thm2 h<=2, JKY r'=3 M=10, JKY clean(inf) M=2  [CERTIFIED]
-  JKY vs Thm2 [Asymmetric (d_X=8*d_Z, Delta=2.0)]: Thm2 h<=5, JKY r'=3 M=25, JKY clean(inf) M=9  [CERTIFIED]
+  Single-qubit disjointness lower bound Delta >= 4/3 (d_up <= 3n/4) verified on [[4,2,2]], [[5,1,3]], [[6,1,3]], [[7,1,3]]; Delta=1.01 impossible  [EXACT]
+  JKY vs Thm2 [Sym (d_Z=d_down=0.4n, d_Xmax=0.4n, d_up=0.75n, Delta=4/3)]: Thm2 h<=2, JKY Thm5 M=4, JKY Thm7(r'=3) M=111, JKY clean(inf) M=2  [CERTIFIED]
+  JKY vs Thm2 [Near-sym (d_Z=d_down=0.3n, d_Xmax=0.4n, d_up=0.7n, Delta=4/3)]: Thm2 h<=2, JKY Thm5 M=4, JKY Thm7(r'=3) M=125, JKY clean(inf) M=3  [CERTIFIED]
+  JKY vs Thm2 [Sym (d_Z=d_down=0.25n, d_Xmax=0.25n, d_up=0.5n, Delta=2)]: Thm2 h<=2, JKY Thm5 M=3, JKY Thm7(r'=3) M=15, JKY clean(inf) M=3  [CERTIFIED]
+  JKY vs Thm2 [Asym (d_Z=d_down=0.05n, d_Xmax=0.4n, d_up=0.45n, Delta=2)]: Thm2 h<=5, JKY Thm5 M=5, JKY Thm7(r'=3) M=26, JKY clean(inf) M=10  [CERTIFIED]
 
 === [3] Theorem 3: Hadamard + Transversal T/CCZ Exclusion & Sharpness ===
   [[15,1,3]] Plotkin check: d(C_X)=7, d(S_Z)=4, r=3, d(C_Z)=3 <= 4  [PASS]
@@ -23,7 +26,8 @@
 === [4] Theorem 4: Lagrangian Barrier, [[120,6,12]], MFE & AG Family ===
   [[16,6,4]] tesseract: single pairing dim(K^perp)=dim(K)=8 (K^perp=K); all 15 dirs dim(K^perp)=15, dim(K)=1 (K^perp not<= K)  [PASS]
   [[120,6,12]] = Lift_8([[15,1,3]]): self-dual, doubly-even, d=12 (exact), AGL(3,2)-invariant, 14 T_oplus^(H) & CCZ_oplus^(H) valid, d_X,part=7=2*3+1, K^perp=K, s=0, d_R=3, 2*d_R=6=K  [PASS]
-  F_256 (poly=0x11b): self-dual basis=[32, 35, 48, 55, 56, 111, 153, 203], gamma=32 (tr=1), MFE (r=512, wt(P)=320/512) self-orth & 0 mod 64, 512/512 basis + 200/200 pushforward + 100/100 A^T adjoint & 8/8 RMFE exact  [PASS]
+  [[240,12,12]] = Lift_8(Q_15 (x) Q_15): lifted T^15(x)I^15 covers factor 1 only, leaves factor 2 inactive under all 14 planes, AGL(3,2), and H^240  [PASS]
+  F_256 (poly=0x11b): self-dual basis=[32, 35, 48, 55, 56, 111, 153, 203], gamma=32 (tr=1), MFE (r=512, wt(P)=320/512, S_3-sym, dim P_act=1280, K_act=2816, P_enl=K_enl=2048, rank(G_mfe|P)=8) self-orth & 0 mod 64, 512/512 basis + 200/200 pushforward + 100/100 A^T adjoint & 8/8 RMFE exact  [PASS]
   Nguyen (arXiv:2408.10140) l=16 (m=8): all even alpha in [2,200] + analytic tail pass;
   Lift_8(Q_2): K/N >= 3/320 - o(1), d/N >= 1/320, eta_* >= 4^(-320);
   Lift_8(Q_3): K/N >= 3/20480 - o(1), d/N >= 1/10240, eta_* >= 4^(-10240), ell=4, doubly-even  [PASS]
@@ -31,6 +35,7 @@
 === [5] Negative Tamper Checks ===
   [5a] Steane [[7,1,3]] transversal T rejected by Thm 2(b) (3 <= 1 is False)  [PASS]
   [5b] Perm-transversal H + CCZ with d(S)>=3 rejected by Thm 3(b) (10 <= 6 is False)  [PASS]
-  [5c] Odd-overlap parity pair correctly violates K^perp <= K  [PASS]
+  [5c] Odd self-product, even within-layer overlap, and odd-overlap pair all violate K^perp <= K  [PASS]
+  [5d] Infeasible Delta=1.01 (<4/3) and naive [[30,2,3]] h<=2 bound correctly rejected  [PASS]
 
 ALL CHECKS PASSED: status = PASS
