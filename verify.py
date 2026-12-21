@@ -17,7 +17,13 @@ Self-contained exact verification for PC-6852 partial resolution:
                  (iii)Explicit F_256 self-dual basis, trace-1 element, degree-3 MFE (m=8, r=512),
                       and Nguyen (arXiv:2408.10140) parameter inequalities for Lift_8(Q_3)
                       [[4096 N_0, 6 K_0, >= 4 D_0]]_2 with exact flint.arb threshold certification.
-                 (iv) Negative tamper checks verifying assertions fail on perturbed inputs.
+                 (iv) [[8,4,2]] commutation-form radical & symplectic centralizer check
+                      (non-abelian lifted Z_1, ordinary center vs radical A_1, Hermitian lifts,
+                      block-monomial H^8 & S^8 with uniform Sp(4,2) image)
+                 (v)  [[4,2,2]] irrational logical parity rotation witness (alpha=arccos(3/5),
+                      zeta=(2+i)/(2-i) infinite order via Z[i], countable kernel G intersect T
+                      whose ambient closure contains/equals S^1)
+                 (vi) Negative tamper checks verifying assertions fail on perturbed inputs.
 """
 
 from __future__ import annotations
@@ -1049,6 +1055,272 @@ def verify_theorem4() -> None:
     print("  Lift_8(Q_2): K/N >= 3/320 - o(1), d/N >= 1/320, eta_* >= 4^(-320);")
     print("  Lift_8(Q_3): K/N >= 3/20480 - o(1), d/N >= 1/10240, eta_* >= 4^(-10240), ell=4, doubly-even  [PASS]")
 
+    # 4e. Theorem 4(a)(2) commutation-form radical, symplectic centralizer, and commuting Hermitian
+    # Pauli lifts on doubly-even self-dual [[8, 4, 2]] (S = <11110000, 00001111>, P = <11000000>):
+    # d_R = 1, s = 2 (alternating dot product on Inv_bar / R_bar), M = 4, rs = 2.
+    def popcnt(n: int) -> int:
+        return bin(n).count("1")
+
+    I2 = np.eye(2, dtype=complex)
+    X1m = np.array([[0, 1], [1, 0]], dtype=complex)
+    Z1m = np.array([[1, 0], [0, -1]], dtype=complex)
+    Hm = np.array([[1, 1], [1, -1]], dtype=complex) / math.sqrt(2.0)
+    Sm = np.array([[1, 0], [0, 1j]], dtype=complex)
+
+    def kron_ops(ops: list[np.ndarray]) -> np.ndarray:
+        out = ops[0]
+        for op in ops[1:]:
+            out = np.kron(out, op)
+        return out
+
+    def pauli_xz(x_bits: int, z_bits: int, n_q: int) -> np.ndarray:
+        ops = []
+        for q in range(n_q):
+            xb = (x_bits >> (n_q - 1 - q)) & 1
+            zb = (z_bits >> (n_q - 1 - q)) & 1
+            op = I2
+            if xb:
+                op = op @ X1m
+            if zb:
+                op = op @ Z1m
+            ops.append(op)
+        return kron_ops(ops)
+
+    def pauli_herm_xz(x_bits: int, z_bits: int, n_q: int) -> np.ndarray:
+        overlap = popcnt(x_bits & z_bits) & 1
+        phase = 1j if overlap else 1.0
+        M_op = phase * pauli_xz(x_bits, z_bits, n_q)
+        assert np.allclose(M_op, M_op.conj().T) and np.allclose(M_op @ M_op, np.eye(1 << n_q))
+        return M_op
+
+    def symp_form(a: tuple[int, int], b: tuple[int, int]) -> int:
+        return (popcnt(a[0] & b[1]) + popcnt(a[1] & b[0])) & 1
+
+    # Physical CSS check for [[8, 4, 2]]
+    S8 = np.array([
+        [1, 1, 1, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 1, 1, 1, 1],
+    ], dtype=np.uint8)
+    Sp8 = gf2_null(S8)
+    P8 = np.array([[1, 1, 0, 0, 0, 0, 0, 0]], dtype=np.uint8)
+    K8 = gf2_null(P8)
+    assert S8.shape[0] == 2 and Sp8.shape[0] == 6 and K8.shape[0] == 7
+    assert ((S8 @ S8.T) % 2).max() == 0 and all(int(r.sum()) % 4 == 0 for r in S8)
+    assert gf2_contains(K8, P8[0])  # K^perp <= K
+    assert min(
+        int(v.sum())
+        for m in range(1, 1 << Sp8.shape[0])
+        for v in [np.bitwise_xor.reduce([Sp8[i] for i in range(Sp8.shape[0]) if (m >> i) & 1])]
+        if not gf2_contains(S8, v)
+    ) == 2
+    Inv8 = gf2_null(np.vstack([S8, P8]))
+    assert Inv8.shape[0] == 5
+    assert gf2_rank(np.vstack([S8, Inv8])) - S8.shape[0] == 3
+    w_rep = np.array([1, 1, 0, 0, 0, 0, 0, 0], dtype=np.uint8)
+    u_rep = np.array([1, 0, 1, 0, 0, 0, 0, 0], dtype=np.uint8)
+    y1_rep = np.array([0, 0, 0, 0, 1, 1, 0, 0], dtype=np.uint8)
+    y2_rep = np.array([0, 0, 0, 0, 1, 0, 1, 0], dtype=np.uint8)
+    assert all(gf2_contains(Sp8, v) and not gf2_contains(S8, v) for v in (w_rep, u_rep, y1_rep, y2_rep))
+    assert all(gf2_contains(Inv8, v) for v in (w_rep, y1_rep, y2_rep))
+    assert not gf2_contains(Inv8, u_rep)
+    assert gf2_rank(np.vstack([S8, w_rep, u_rep, y1_rep, y2_rep])) == 6
+    # Dot product on Inv_bar / R_bar is alternating (Gram = [[0,1],[1,0]]), not orthogonally diagonalizable
+    gram_inv_mod_r = (np.vstack([y1_rep, y2_rep]) @ np.vstack([y1_rep, y2_rep]).T) % 2
+    assert np.array_equal(gram_inv_mod_r, np.array([[0, 1], [1, 0]], dtype=np.uint8))
+    # Canonical logical symplectic basis: Q0=(X(u),Z(w)), Q1=(X(w),Z(u)), Q2=(X(y1),Z(y2)), Q3=(X(y2),Z(y1))
+    log_X_reps = [u_rep, w_rep, y1_rep, y2_rep]
+    log_Z_reps = [w_rep, u_rep, y2_rep, y1_rep]
+    for i in range(4):
+        for j in range(4):
+            assert int((log_X_reps[i] & log_Z_reps[j]).sum()) % 2 == (1 if i == j else 0)
+    # Projective Pauli group P_bar_1 (256 elems) and explicit 16x16 lifted Pauli matrices
+    P_bar_1 = [(x, z) for x in range(16) for z in range(16)]
+    Z_1 = sorted((x, z) for x, z in P_bar_1 if (x & 8) == 0 and (z & 4) == 0)
+    Z_1_set = set(Z_1)
+    assert len(Z_1) == 64
+    # Ordinary center of projective Z_1 (group law is XOR) is all of Z_1 (size 64)
+    ord_center_Z1 = {p for p in Z_1 if all((p[0] ^ q[0], p[1] ^ q[1]) == (q[0] ^ p[0], q[1] ^ p[1]) for q in Z_1)}
+    assert ord_center_Z1 == Z_1_set and len(ord_center_Z1) == 64
+    # Commutation-form radical A_1 = rad_omega(Z_1)
+    A_1 = {p for p in Z_1 if all(symp_form(p, q) == 0 for q in Z_1)}
+    assert A_1 == {(0, 0), (0, 8), (4, 0), (4, 8)} and len(A_1) == 4
+    # Direct matrix computation of Z(hat Z_1) / <iI> on all 64x64 Hermitian lifts in P_4
+    Z1_mats = {p: pauli_herm_xz(p[0], p[1], 4) for p in Z_1}
+    assert any(not np.allclose(Z1_mats[p] @ Z1_mats[q], Z1_mats[q] @ Z1_mats[p])
+               for p in ((2, 0),) for q in ((0, 2),))  # hat Z_1 is non-abelian!
+    center_hat_Z1_mod_phase = {
+        p for p in Z_1 if all(np.allclose(Z1_mats[p] @ Z1_mats[q], Z1_mats[q] @ Z1_mats[p]) for q in Z_1)
+    }
+    assert center_hat_Z1_mod_phase == A_1 and center_hat_Z1_mod_phase != ord_center_Z1
+    # Symplectic centralizer A_1^{perp_omega} == Z_1 (size 64) < ordinary centralizer P_bar_1 (size 256)
+    A1_mats = [Z1_mats[a] for a in sorted(A_1)]
+    symp_cent_A1 = {
+        p for p in P_bar_1
+        if all(np.allclose(pauli_herm_xz(p[0], p[1], 4) @ Am, Am @ pauli_herm_xz(p[0], p[1], 4)) for Am in A1_mats)
+    }
+    ord_cent_A1 = {p for p in P_bar_1 if all((p[0] ^ a[0], p[1] ^ a[1]) == (a[0] ^ p[0], a[1] ^ p[1]) for a in A_1)}
+    assert symp_cent_A1 == Z_1_set and len(symp_cent_A1) == 64 and len(ord_cent_A1) == 256
+    # Commuting Hermitian Pauli representatives A1_op = Z0, A2_op = X1 and eigenspace invariance
+    A1_op, A2_op = Z1_mats[(0, 8)], Z1_mats[(4, 0)]
+    assert np.allclose(A1_op @ A2_op, A2_op @ A1_op)
+    tilde_A1 = [np.eye(16, dtype=complex), A1_op, A2_op, A1_op @ A2_op]
+    assert all(np.allclose(op, op.conj().T) and np.allclose(op @ op, np.eye(16)) for op in tilde_A1)
+
+    def eigenspace_projs(g1: np.ndarray, g2: np.ndarray) -> list[np.ndarray]:
+        I16 = np.eye(16, dtype=complex)
+        return [0.25 * (I16 + s1 * g1) @ (I16 + s2 * g2) for s1 in (1, -1) for s2 in (1, -1)]
+
+    projs_pos = eigenspace_projs(A1_op, A2_op)
+    projs_flip = eigenspace_projs(-A1_op, A2_op)
+    projs_chg = eigenspace_projs(A1_op @ A2_op, A2_op)
+    assert all(abs(np.trace(P) - 4.0) < 1e-12 for P in projs_pos)
+    assert np.allclose(sum(projs_pos), np.eye(16))
+    for i in range(4):
+        for j in range(4):
+            assert np.allclose(projs_pos[i] @ projs_pos[j], projs_pos[i] if i == j else np.zeros((16, 16)))
+    assert all(any(np.allclose(Pf, Pp) for Pp in projs_pos) for Pf in projs_flip)
+    assert all(any(np.allclose(Pc, Pp) for Pp in projs_pos) for Pc in projs_chg)
+
+    # Physical frame on [[8, 4, 2]] and uniform Sp(4,2) block-monomial check for H^8 and S^8
+    def bits_to_vec8(bits: list[int]) -> np.ndarray:
+        v = np.zeros(256, dtype=complex)
+        v[sum(int(b) << (7 - i) for i, b in enumerate(bits))] = 1.0
+        return v
+
+    def phys_pauli8(x_arr: np.ndarray, z_arr: np.ndarray) -> np.ndarray:
+        xb = sum(int(b) << (7 - i) for i, b in enumerate(x_arr))
+        zb = sum(int(b) << (7 - i) for i, b in enumerate(z_arr))
+        return pauli_xz(xb, zb, 8)
+
+    s8_x0 = phys_pauli8(S8[0], np.zeros(8, dtype=np.uint8))
+    s8_x1 = phys_pauli8(S8[1], np.zeros(8, dtype=np.uint8))
+    v0_8 = 0.5 * (np.eye(256, dtype=complex) + s8_x0) @ (np.eye(256, dtype=complex) + s8_x1) @ bits_to_vec8([0] * 8)
+    LX8 = [phys_pauli8(r, np.zeros(8, dtype=np.uint8)) for r in log_X_reps]
+    LZ8 = [phys_pauli8(np.zeros(8, dtype=np.uint8), r) for r in log_Z_reps]
+    base_00 = (v0_8 + LX8[1] @ v0_8) / math.sqrt(2.0)
+    V8_cols = []
+    for b0, b1 in itertools.product((0, 1), repeat=2):
+        anc = (LX8[0] if b0 else np.eye(256, dtype=complex)) @ (LZ8[1] if b1 else np.eye(256, dtype=complex)) @ base_00
+        for b2, b3 in itertools.product((0, 1), repeat=2):
+            st = (LX8[2] if b2 else np.eye(256, dtype=complex)) @ (LX8[3] if b3 else np.eye(256, dtype=complex)) @ anc
+            assert np.allclose(LZ8[0] @ st, ((-1) ** b0) * st)
+            assert np.allclose(LX8[1] @ st, ((-1) ** b1) * st)
+            assert np.allclose(LZ8[2] @ st, ((-1) ** b2) * st)
+            assert np.allclose(LZ8[3] @ st, ((-1) ** b3) * st)
+            V8_cols.append(st)
+    V8 = np.column_stack(V8_cols)
+    assert np.allclose(V8.conj().T @ V8, np.eye(16))
+    P2_mats = {(x, z): pauli_herm_xz(x, z, 2) for x in range(4) for z in range(4)}
+    P2_gens = [(2, 0), (0, 2), (1, 0), (0, 1)]
+
+    def check_F_action(U_phys: np.ndarray) -> tuple[tuple[int, int], ...]:
+        U_log = V8.conj().T @ U_phys @ V8
+        assert np.allclose(U_log.conj().T @ U_log, np.eye(16))
+        perm, blocks = [], []
+        for chi in range(4):
+            norms = [np.linalg.norm(U_log[4 * cp : 4 * (cp + 1), 4 * chi : 4 * (chi + 1)], ord=2) for cp in range(4)]
+            cp_hit = int(np.argmax(norms))
+            assert abs(norms[cp_hit] - 1.0) < 1e-12 and sum(1 for v in norms if v > 1e-10) == 1
+            perm.append(cp_hit)
+            blocks.append(U_log[4 * cp_hit : 4 * (cp_hit + 1), 4 * chi : 4 * (chi + 1)])
+        assert sorted(perm) == [0, 1, 2, 3]
+        sp_images = []
+        for W in blocks:
+            assert np.allclose(W.conj().T @ W, np.eye(4))
+            img = []
+            for gp in P2_gens:
+                conj = W @ P2_mats[gp] @ W.conj().T
+                match = next((qk for qk, Qm in P2_mats.items() if np.allclose(conj, Qm) or np.allclose(conj, -Qm)), None)
+                assert match is not None
+                img.append(match)
+            sp_images.append(tuple(img))
+        assert len(set(sp_images)) == 1 and sp_images[0] != tuple(P2_gens)
+        return sp_images[0]
+
+    sp_H8 = check_F_action(kron_ops([Hm] * 8))
+    sp_S8 = check_F_action(kron_ops([Sm] * 8))
+    assert sp_H8 != sp_S8
+    # Verify any T element commutes pointwise with hat_Z_1 in the joint eigenbasis of (Z0, X1)
+    U_frame8 = kron_ops([I2, Hm, I2, I2])
+    T_sample = np.diag(np.repeat([np.exp(1j * t) for t in (0.0, 0.37, -1.11, 2.05)], 4))
+    for Pm in Z1_mats.values():
+        Pm_eig = U_frame8 @ Pm @ U_frame8.conj().T
+        assert np.allclose(T_sample @ Pm_eig @ T_sample.conj().T, Pm_eig)
+    print("  [[8,4,2]] radical witness (d_R=1, s=2, M=4, rs=2): |Z_1|=64 (ord center=Z_1), "
+          "|hat Z_1|=256 (non-abelian), |A_1|=|rad_omega(Z_1)|=|Z(hat Z_1)/<iI>|=4, "
+          "|A_1^{perp_omega}|=64<256=|P_bar_1|, H^8 & S^8 uniform Sp(4,2)  [PASS]")
+
+    # 4f. Explicit irrational logical parity rotation witness on [[4, 2, 2]] (p = (1,1,0,0), d_R=1, s=0, M=4):
+    # alpha = arccos(3/5), zeta = e^{i*alpha} = (3+4i)/5 = (2+i)/(2-i).
+    # In Z[i] (UFD), 2+i and 2-i are non-associate primes of norm 5, so (2+i)^n != (2-i)^n for all n >= 1.
+    assert (2 + 1j) ** 2 == (3 + 4j) and (2 + 1j) * (2 - 1j) == 5
+    assert 3 % 5 != 0 and (-4) % 5 != 0  # (2-i)/(2+i) = (3-4i)/5 not in Z[i]
+
+    def gi_mul(u: tuple[int, int], v: tuple[int, int]) -> tuple[int, int]:
+        return (u[0] * v[0] - u[1] * v[1], u[0] * v[1] + u[1] * v[0])
+
+    p_pos, p_neg = (1, 0), (1, 0)
+    for _ in range(1, 201):
+        p_pos = gi_mul(p_pos, (2, 1))
+        p_neg = gi_mul(p_neg, (2, -1))
+        assert p_pos != p_neg
+    zeta = (3.0 + 4.0j) / 5.0
+    assert abs(abs(zeta) - 1.0) < 1e-15 and abs(zeta - complex(2, 1) / complex(2, -1)) < 1e-15
+    X1_4, X2_4 = pauli_xz(0b1010, 0, 4), pauli_xz(0b1100, 0, 4)
+    Z1_4, Z2_4 = pauli_xz(0, 0b1100, 4), pauli_xz(0, 0b1010, 4)
+    v00_4 = np.zeros(16, dtype=complex); v00_4[0] = v00_4[15] = 1.0 / math.sqrt(2.0)
+    b0_4 = (v00_4 + X2_4 @ v00_4) / math.sqrt(2.0)
+    V4_cols = []
+    for b0, b1 in itertools.product((0, 1), repeat=2):
+        st = (X1_4 if b0 else np.eye(16, dtype=complex)) @ (Z2_4 if b1 else np.eye(16, dtype=complex)) @ b0_4
+        assert np.allclose(pauli_xz(0b1111, 0, 4) @ st, st) and np.allclose(pauli_xz(0, 0b1111, 4) @ st, st)
+        assert np.allclose(Z1_4 @ st, ((-1) ** b0) * st) and np.allclose(X2_4 @ st, ((-1) ** b1) * st)
+        V4_cols.append(st)
+    V4 = np.column_stack(V4_cols)
+    assert np.allclose(V4.conj().T @ V4, np.eye(4))
+    H4_log = V4.conj().T @ kron_ops([Hm] * 4) @ V4
+    S4_log = V4.conj().T @ kron_ops([Sm] * 4) @ V4
+    Dp_phys = (3.0 / 5.0) * np.eye(16, dtype=complex) + 1j * (4.0 / 5.0) * Z1_4
+    Dp_log = V4.conj().T @ Dp_phys @ V4
+    for M_log in (H4_log, S4_log, Dp_log):
+        assert np.allclose(M_log.conj().T @ M_log, np.eye(4))
+
+    def pu_eq(A_m: np.ndarray, B_m: np.ndarray, tol: float = 1e-12) -> bool:
+        ov = np.trace(B_m.conj().T @ A_m) / A_m.shape[0]
+        return abs(ov) > 1e-12 and np.max(np.abs(A_m - (ov / abs(ov)) * B_m)) < tol
+
+    def pu_dist(A_m: np.ndarray, B_m: np.ndarray) -> float:
+        ov = np.trace(B_m.conj().T @ A_m) / A_m.shape[0]
+        phase = ov / abs(ov) if abs(ov) > 1e-12 else 1.0
+        return float(np.linalg.norm(A_m - phase * B_m, ord=2))
+
+    assert pu_eq(Dp_log, np.diag([1.0, 1.0, zeta ** -2, zeta ** -2]))
+    assert pu_eq(S4_log @ Dp_log, Dp_log @ S4_log)
+    assert pu_eq(S4_log @ S4_log, np.eye(4)) and pu_eq(H4_log @ H4_log, np.eye(4))
+    assert pu_eq(np.linalg.matrix_power(H4_log @ S4_log, 3), np.eye(4))
+    perm4 = lambda M_m: tuple(int(np.argmax(np.abs(M_m[:, c]))) for c in range(4))
+    assert perm4(Dp_log) == (0, 1, 2, 3) and perm4(S4_log) == (1, 0, 2, 3) and perm4(H4_log) == (0, 2, 1, 3)
+    R1 = Dp_log
+    R2 = H4_log @ R1 @ H4_log.conj().T
+    R3 = S4_log @ R2 @ S4_log.conj().T
+    assert pu_eq(R1, np.diag([zeta ** 2, zeta ** 2, 1.0, 1.0]))
+    assert pu_eq(R2, np.diag([zeta ** 2, 1.0, zeta ** 2, 1.0]))
+    assert pu_eq(R3, np.diag([1.0, zeta ** 2, zeta ** 2, 1.0]))
+    # Exponent difference matrix for R1^n1 R2^n2 R3^n3 = [I_4] has det 16 != 0 => G intersect T ~= Z^3
+    exp_mat = np.array([[0, -2, 2], [-2, 0, 2], [-2, -2, 0]], dtype=int)
+    assert int(round(np.linalg.det(exp_mat))) == 16
+    assert pu_eq(R1 @ R2 @ R3.conj().T, np.diag([zeta ** 4, 1.0, 1.0, 1.0]))
+    assert pu_eq(R1 @ R3 @ R2.conj().T, np.diag([1.0, zeta ** 4, 1.0, 1.0]))
+    assert pu_eq(R2 @ R3 @ R1.conj().T, np.diag([1.0, 1.0, zeta ** 4, 1.0]))
+    min_d_neg1 = min(pu_dist(np.diag([1.0, 1.0, zeta ** (-2 * n), zeta ** (-2 * n)]),
+                             np.diag([1.0, 1.0, -1.0, -1.0])) for n in range(1, 501))
+    min_d_i = min(pu_dist(np.diag([1.0, 1.0, zeta ** (-2 * n), zeta ** (-2 * n)]),
+                          np.diag([1.0, 1.0, 1j, 1j])) for n in range(1, 501))
+    assert min_d_neg1 < 0.02 and min_d_i < 0.02
+    print(f"  [[4,2,2]] irrational parity rotation (alpha=arccos(3/5), zeta=(2+i)/(2-i)): "
+          f"G_2=<S^4,D_p> (|phi|=2, ker~=Z, cl=S^1), G=<H^4,S^4,D_p> (|phi|=6, ker~=Z^3, cl=T=U(1)^3), "
+          f"min dist in n<=500 to -1: {min_d_neg1:.4f}, to i: {min_d_i:.4f}  [PASS]")
+
 
 # ---------------------------------------------------------------------------
 # Check 5: Negative tamper checks
@@ -1090,6 +1362,24 @@ def verify_negative_tamper_tests() -> None:
     assert not (Fraction(101, 100) >= Fraction(4, 3))
     assert not (3 <= 2)  # T^15(x)I^15 has h=3, contradicting naive 2+floor(log2(3/3))=2
     print("  [5d] Infeasible Delta=1.01 (<4/3) and naive [[30,2,3]] h<=2 bound correctly rejected  [PASS]")
+
+    # 5e. Naive ordinary-center/centralizer and ambient-closedness claims rejected directly
+    P_bar_8 = [(x, z) for x in range(16) for z in range(16)]
+    Z1_8 = [(x, z) for x, z in P_bar_8 if (x & 8) == 0 and (z & 4) == 0]
+    A1_8 = [(0, 0), (0, 8), (4, 0), (4, 8)]
+    ord_ctr_8 = [p for p in Z1_8 if all((p[0] ^ q[0], p[1] ^ q[1]) == (q[0] ^ p[0], q[1] ^ p[1]) for q in Z1_8)]
+    ord_cent_8 = [p for p in P_bar_8 if all((p[0] ^ a[0], p[1] ^ a[1]) == (a[0] ^ p[0], a[1] ^ p[1]) for a in A1_8)]
+    assert len(ord_ctr_8) == 64 != 4 and len(ord_cent_8) == 256 != 64
+    # On [[4,2,2]], zeta^{-2n} = -1 forces zeta^{4n} = 1, impossible since (2+i)^{4n} != (2-i)^{4n} for all n >= 1
+    p_pos, p_neg = (1, 0), (1, 0)
+    for _ in range(1, 51):
+        for _ in range(4):
+            a0, a1 = p_pos
+            b0, b1 = p_neg
+            p_pos = (2 * a0 - a1, a0 + 2 * a1)
+            p_neg = (2 * b0 + b1, -b0 + 2 * b1)
+        assert p_pos != p_neg
+    print("  [5e] Ordinary center=A_r, ordinary centralizer=Z_r, and ambient closedness of G_2 intersect T rejected  [PASS]")
 
 
 def main() -> None:
